@@ -101,6 +101,8 @@ inline std::int64_t parse_fixed(const std::string& v) {
         if (c < '0' || c > '9') throw std::runtime_error("invalid number: " + v);
         any = true;
         if (!seen_dot) {
+            if (whole > (INT64_MAX / kPriceScale - (c - '0')) / 10)
+                throw std::runtime_error("number out of range: " + v);
             whole = whole * 10 + (c - '0');
         } else if (scale > 1) {
             scale /= 10;
@@ -108,7 +110,9 @@ inline std::int64_t parse_fixed(const std::string& v) {
         }
     }
     if (!any) throw std::runtime_error("invalid number: " + v);
-    const std::int64_t r = whole * kPriceScale + frac;
+    std::int64_t r = 0;  // whole * kPriceScale cannot overflow (bounded above)
+    if (__builtin_add_overflow(whole * kPriceScale, frac, &r))
+        throw std::runtime_error("number out of range: " + v);
     return neg ? -r : r;
 }
 
