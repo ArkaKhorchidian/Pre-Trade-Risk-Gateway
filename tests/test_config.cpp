@@ -45,6 +45,19 @@ reference_price = 0.0001
     EXPECT_EQ(cfg.symbols.at("X").reference_price, 1);
 }
 
+TEST(Config, OutOfRangeDecimalsAreRejectedNotWrapped) {
+    // Largest value that fits in 1/10,000 units of an int64.
+    std::istringstream ok("[account_defaults]\nmax_open_notional = 922337203685477.5807\n");
+    EXPECT_EQ(EngineConfig::from_ini(ok).account_defaults.max_open_notional, INT64_MAX);
+
+    for (const char* text : {"[account_defaults]\nmax_open_notional = 1000000000000000\n",
+                             "[account_defaults]\nmax_open_notional = 922337203685477.5808\n",
+                             "[symbol_defaults]\nmax_order_notional = 99999999999999999999\n"}) {
+        std::istringstream in(text);
+        EXPECT_THROW((void)EngineConfig::from_ini(in), std::runtime_error) << text;
+    }
+}
+
 TEST(Config, RejectsUnknownKeysWithLineNumber) {
     std::istringstream in("[engine]\nmax_ordrs = 10\n");
     try {
