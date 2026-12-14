@@ -76,8 +76,16 @@ inline bool parse_bool(const std::string& v) {
     throw std::runtime_error("invalid boolean: " + v);
 }
 
+// Limits use 0 for "no limit" and are only enforced when > 0, so a negative
+// value would silently switch a check off. Reject it instead (fail closed).
+inline std::int64_t non_negative(std::int64_t x, const std::string& v) {
+    if (x < 0) throw std::runtime_error("value must not be negative: " + v);
+    return x;
+}
+
 template <class T>
 T parse_uint(const std::string& v) {
+    if (!v.empty() && v.front() == '-') throw std::runtime_error("value must not be negative: " + v);
     T out{};
     auto [p, ec] = std::from_chars(v.data(), v.data() + v.size(), out);
     if (ec != std::errc{} || p != v.data() + v.size())
@@ -118,18 +126,18 @@ inline std::int64_t parse_fixed(const std::string& v) {
 
 inline void apply_symbol_key(SymbolLimits& s, const std::string& k, const std::string& v) {
     if      (k == "max_order_qty")           s.max_order_qty = parse_uint<Qty>(v);
-    else if (k == "max_order_notional")      s.max_order_notional = parse_fixed(v);
+    else if (k == "max_order_notional")      s.max_order_notional = non_negative(parse_fixed(v), v);
     else if (k == "max_position")            s.max_position = parse_uint<Qty>(v);
     else if (k == "price_band_bps")          s.price_band_bps = parse_uint<std::uint32_t>(v);
     else if (k == "require_reference_price") s.require_reference_price = parse_bool(v);
     else if (k == "restricted")              s.restricted = parse_bool(v);
-    else if (k == "reference_price")         s.reference_price = parse_fixed(v);
+    else if (k == "reference_price")         s.reference_price = non_negative(parse_fixed(v), v);
     else throw std::runtime_error("unknown symbol key: " + k);
 }
 
 inline void apply_account_key(AccountLimits& a, const std::string& k, const std::string& v) {
     if      (k == "max_open_orders")   a.max_open_orders = parse_uint<std::uint32_t>(v);
-    else if (k == "max_open_notional") a.max_open_notional = parse_fixed(v);
+    else if (k == "max_open_notional") a.max_open_notional = non_negative(parse_fixed(v), v);
     else if (k == "orders_per_second") a.orders_per_second = parse_uint<std::uint32_t>(v);
     else if (k == "burst")             a.burst = parse_uint<std::uint32_t>(v);
     else throw std::runtime_error("unknown account key: " + k);

@@ -68,6 +68,19 @@ TEST(Config, RejectsUnknownKeysWithLineNumber) {
     }
 }
 
+TEST(Config, NegativeLimitsAreRejectedNotTreatedAsNoLimit) {
+    // Every limit uses "0 = no limit" and is only enforced when > 0, so a
+    // negative value would silently disable the check: fail closed instead.
+    for (const char* text : {"[symbol_defaults]\nmax_order_qty = -100\n",
+                             "[symbol_defaults]\nmax_position = -1\n",
+                             "[symbol_defaults]\nmax_order_notional = -1000000\n",
+                             "[symbol X]\nreference_price = -150.00\n",
+                             "[account_defaults]\nmax_open_notional = -5000000\n"}) {
+        std::istringstream in(text);
+        EXPECT_THROW((void)EngineConfig::from_ini(in), std::runtime_error) << text;
+    }
+}
+
 TEST(Config, LoadsExampleFile) {
     const auto cfg = EngineConfig::from_file(std::string(RISKGATE_SOURCE_DIR) + "/config/example.ini");
     EXPECT_TRUE(cfg.symbols.at("GME").restricted);
