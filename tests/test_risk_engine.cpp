@@ -325,6 +325,23 @@ TEST(RiskEngine, ReplaceWhilePendingNewIsRejected) {
     EXPECT_EQ(reason(e.check_replace({"A2", "A1", 400, to_price(100.0)}, T0)), RejectReason::OrderNotOpen);
 }
 
+TEST(RiskEngine, ReplaceRejectedAfterOldOrderFullyFilledClosesIt) {
+    RiskEngine e(base_config());
+    ASSERT_TRUE(e.check_new(buy("A1", 100, 100.0), T0));
+    ASSERT_TRUE(e.on_new_ack("A1"));
+    // Upsize in flight; the old 100 fills completely before the replace lands,
+    // so the venue rejects the replace (too late to cancel).
+    ASSERT_TRUE(e.check_replace({"A2", "A1", 150, to_price(100.0)}, T0));
+    ASSERT_TRUE(e.on_fill("A1", 100, to_price(100.0)));
+    ASSERT_TRUE(e.on_replace_rejected("A2"));
+
+    EXPECT_EQ(e.live_order_count(), 0u) << "order is done: nothing left to fill";
+    EXPECT_EQ(e.open_orders("ACC"), 0u);
+    EXPECT_EQ(e.position("ACC", "AAPL").position, 100);
+    EXPECT_EQ(e.position("ACC", "AAPL").open_buy_qty, 0);
+    EXPECT_EQ(e.open_notional("ACC"), 0);
+}
+
 TEST(RiskEngine, VenueRejectReleasesExposure) {
     RiskEngine e(base_config());
     ASSERT_TRUE(e.check_new(buy("A1", 500, 100.0), T0));

@@ -479,7 +479,14 @@ bool RiskEngine::on_replace_rejected(std::string_view new_id) {
     live_ids_.erase(new_id);
     o.pending_replace_id = ClOrdId{};
     o.state = OrderState::Open;
-    recompute_reservation(o);
+    // While the replace was pending, on_fill only closed the order once the
+    // larger of the old and new quantities was reached. If the old order
+    // filled completely in the meantime it is done now.
+    if (o.cum >= o.qty) {
+        close_order(slot);
+    } else {
+        recompute_reservation(o);
+    }
     return true;
 }
 
