@@ -127,6 +127,16 @@ std::string frame_fix(std::string_view begin_string, std::string_view sender,
 // ── Reject builders (reject path only: allocation is fine here) ───────────────
 
 namespace {
+// get() returns the first occurrence of a tag, but the original message is
+// what gets forwarded: if an order field appears twice, the venue may act on
+// a value the risk check never saw. Fail closed.
+bool has_repeated_order_tag(const FixView& v) noexcept {
+    for (int t : {tag::Account, tag::ClOrdID, tag::OrderQty, tag::OrdType, tag::OrigClOrdID,
+                  tag::Price, tag::Side, tag::Symbol})
+        if (v.count(t) > 1) return true;
+    return false;
+}
+
 void add(std::string& s, int t, std::string_view v) {
     s.append(std::to_string(t)).push_back('=');
     s.append(v).push_back(kSOH);
@@ -187,7 +197,8 @@ Decision FixGateway::on_outbound(std::string_view msg, Nanos now) {
             req.symbol    = v.get(tag::Symbol);
             const std::string_view side = v.get(tag::Side);
             const std::string_view ot   = v.get(tag::OrdType);
-            bool ok = side.size() == 1 && ot.size() == 1 && parse_qty(v.get(tag::OrderQty), req.qty);
+            bool ok = !has_repeated_order_tag(v) && side.size() == 1 && ot.size() == 1 &&
+                      parse_qty(v.get(tag::OrderQty), req.qty);
             if (ok) {
                 // 1=Buy; 2=Sell, 5=Sell short, 6=Sell short exempt.
                 if (side[0] == '1') req.side = Side::Buy;
@@ -211,7 +222,7 @@ Decision FixGateway::on_outbound(std::string_view msg, Nanos now) {
             ReplaceRequest req;
             req.cl_ord_id      = v.get(tag::ClOrdID);
             req.orig_cl_ord_id = v.get(tag::OrigClOrdID);
-            const bool ok = parse_qty(v.get(tag::OrderQty), req.qty) &&
+            const bool ok = !has_repeated_order_tag(v) && parse_qty(v.get(tag::OrderQty), req.qty) &&
                             parse_price(v.get(tag::Price), req.price);
             const CheckResult r = ok ? engine_.check_replace(req, now)
                                      : CheckResult::reject(RejectReason::InvalidOrder);

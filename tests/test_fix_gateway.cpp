@@ -128,6 +128,26 @@ TEST(FixGateway, UnsupportedOrderTypesFailClosed) {
     EXPECT_FALSE(bad_side.forward);
 }
 
+TEST(FixGateway, RepeatedOrderTagsFailClosed) {
+    // The gateway checks one value but forwards the original bytes: if a tag
+    // appears twice, the venue may act on the other one (here 38=5000, over
+    // the 1,000 max order qty).
+    RiskEngine e(cfg());
+    FixGateway gw(e);
+    const auto qty = gw.on_outbound("35=D|11=R1|1=DESK1|55=AAPL|54=1|38=100|40=2|44=150.00|38=5000|", T0);
+    EXPECT_FALSE(qty.forward);
+    EXPECT_EQ(qty.reason, RejectReason::InvalidOrder);
+    const auto px = gw.on_outbound("35=D|11=R2|1=DESK1|55=AAPL|54=1|38=100|40=2|44=150.00|44=999.00|", T0);
+    EXPECT_FALSE(px.forward);
+    EXPECT_EQ(e.live_order_count(), 0u);
+
+    ASSERT_TRUE(gw.on_outbound(nos("O1", "100", "150.00"), T0).forward);
+    ASSERT_TRUE(gw.on_inbound("35=8|11=O1|150=0|39=0|"));
+    const auto rep = gw.on_outbound("35=G|11=O2|41=O1|55=AAPL|54=1|38=100|38=5000|40=2|44=150.00|", T0);
+    EXPECT_FALSE(rep.forward);
+    EXPECT_EQ(rep.reason, RejectReason::InvalidOrder);
+}
+
 TEST(FixGateway, ExecReportsDriveEngineState) {
     RiskEngine e(cfg());
     FixGateway gw(e);
