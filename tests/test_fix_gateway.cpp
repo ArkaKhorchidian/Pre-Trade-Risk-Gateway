@@ -41,6 +41,26 @@ TEST(FixView, ParsesPipeAndSoh) {
     EXPECT_EQ(b.get(32), "100");
 }
 
+TEST(FixView, PipeInsideSohMessageIsData) {
+    // In a real SOH-delimited message '|' is ordinary data (e.g. in Text).
+    const std::string msg = std::string("35=D\x01") + "58=note|38=1\x01" + "38=5000\x01";
+    const FixView v(msg);
+    EXPECT_EQ(v.get(58), "note|38=1");
+    EXPECT_EQ(v.get(38), "5000");
+}
+
+TEST(FixGateway, TextContainingPipeCannotSpoofOrderFields) {
+    RiskEngine e(cfg());
+    FixGateway gw(e);
+    // The venue sees 38=5000 (over the 1,000 limit); a fake "|38=1" inside
+    // Text must not be what the risk check reads.
+    const std::string msg = std::string("35=D\x01") + "11=P1\x01" + "1=DESK1\x01" + "55=AAPL\x01" +
+                            "54=1\x01" + "58=x|38=1\x01" + "38=5000\x01" + "40=2\x01" + "44=150.00\x01";
+    const auto d = gw.on_outbound(msg, T0);
+    EXPECT_FALSE(d.forward);
+    EXPECT_EQ(d.reason, RejectReason::MaxOrderQty);
+}
+
 TEST(FixNumbers, ExactDecimalParsing) {
     Price p = 0;
     ASSERT_TRUE(parse_price("150.25", p));
