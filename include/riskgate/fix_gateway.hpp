@@ -36,11 +36,15 @@ public:
     static constexpr std::size_t kMaxFields = 96;
 
     // Accepts SOH or '|' as the field delimiter (logs usually use '|').
+    // A message containing any SOH is a wire message: there '|' is ordinary
+    // data (it may appear inside Text and other string fields), so only SOH
+    // delimits fields.
     explicit FixView(std::string_view msg) noexcept {
+        const char delim = msg.find(kSOH) != std::string_view::npos ? kSOH : '|';
         std::size_t i = 0;
         while (i < msg.size() && count_ < kMaxFields) {
             std::size_t end = i;
-            while (end < msg.size() && msg[end] != kSOH && msg[end] != '|') ++end;
+            while (end < msg.size() && msg[end] != delim) ++end;
             const std::string_view field = msg.substr(i, end - i);
             if (const auto eq = field.find('='); eq != std::string_view::npos && eq > 0) {
                 int tag = 0;
