@@ -27,7 +27,7 @@ bool parse_price(std::string_view s, Price& out) noexcept {
         if (c < '0' || c > '9') return false;
         digits = true;
         if (!dot) {
-            if (whole > (INT64_MAX / kPriceScale) / 10) return false;
+            if (whole > (INT64_MAX / kPriceScale - (c - '0')) / 10) return false;
             whole = whole * 10 + (c - '0');
         } else if (scale > 1) {
             scale /= 10;
@@ -37,7 +37,11 @@ bool parse_price(std::string_view s, Price& out) noexcept {
         // sub-tick prices anyway, and the risk check must not round up.
     }
     if (!digits) return false;
-    out = (whole * kPriceScale + frac) * (neg ? -1 : 1);
+    // whole <= INT64_MAX / kPriceScale here, so the multiply cannot overflow,
+    // but adding the fraction still can (e.g. 922337203685477.9999).
+    std::int64_t scaled = 0;
+    if (__builtin_add_overflow(whole * kPriceScale, frac, &scaled)) return false;
+    out = neg ? -scaled : scaled;
     return true;
 }
 

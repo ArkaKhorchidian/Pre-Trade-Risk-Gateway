@@ -62,6 +62,20 @@ TEST(FixNumbers, ExactDecimalParsing) {
     EXPECT_EQ(format_price(1'502'500), "150.2500");
 }
 
+TEST(FixNumbers, PriceOverflowIsRejectedNotWrapped) {
+    Price p = 0;
+    // Largest representable price: INT64_MAX in 1/10,000 units.
+    ASSERT_TRUE(parse_price("922337203685477.5807", p));
+    EXPECT_EQ(p, INT64_MAX);
+    // One unit more, and an integer part that only overflows once scaled.
+    EXPECT_FALSE(parse_price("922337203685477.5808", p));
+    EXPECT_FALSE(parse_price("922337203685478", p));
+    EXPECT_FALSE(parse_price("922337203685479", p));
+    EXPECT_FALSE(parse_price("99999999999999999999", p));
+    ASSERT_TRUE(parse_price("-922337203685477.5807", p));
+    EXPECT_EQ(p, -INT64_MAX);
+}
+
 TEST(FixFrame, BodyLengthAndChecksum) {
     const std::string app = std::string("35=0") + kSOH;
     const std::string msg = frame_fix("FIX.4.2", "RISK", "CLIENT", 7, "20260101-09:30:00.000", app);
