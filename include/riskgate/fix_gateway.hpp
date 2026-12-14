@@ -63,6 +63,11 @@ public:
             if (fields_[i].first == tag) return true;
         return false;
     }
+    [[nodiscard]] std::size_t count(int tag) const noexcept {
+        std::size_t n = 0;
+        for (std::size_t i = 0; i < count_; ++i) n += fields_[i].first == tag;
+        return n;
+    }
     [[nodiscard]] std::string_view msg_type() const noexcept { return get(35); }
     [[nodiscard]] std::size_t size() const noexcept { return count_; }
 
